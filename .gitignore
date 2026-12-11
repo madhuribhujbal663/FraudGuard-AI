@@ -19,3 +19,11 @@ Thumbs.db
 
 # Large dataset
 data/raw/*.csv
+
+# Dataset and processed CSV files
+data/raw/*.csv
+data/processed/*.csv
+
+# Screen recording files
+*_screenrecording.html
+*_screenrecording_files/
