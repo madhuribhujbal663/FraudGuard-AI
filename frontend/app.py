@@ -83,6 +83,18 @@ h2, h3, h4 {
 hr {
     border-color: #29496F !important;
 }
+/* Fix Streamlit Top Header */
+header[data-testid="stHeader"] {
+    background-color: #0B172A !important;
+}
+
+header[data-testid="stHeader"] button {
+    color: #FFFFFF !important;
+}
+
+header[data-testid="stHeader"] svg {
+    fill: #FFFFFF !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -328,6 +340,131 @@ if page == "Dashboard":
             fig2,
             use_container_width=True
         )
+
+
+    # ---------------- TRANSACTION TREND LINE CHART ----------------
+
+    st.subheader("📈 Fraud Detection Trend Analysis")
+
+    trend_data = pd.DataFrame({
+        "Time": X["Time"].to_numpy(),
+        "Actual": actual,
+        "Predicted": predictions
+    })
+
+    # Sort transactions using the original Time feature
+    trend_data = trend_data.sort_values("Time").reset_index(drop=True)
+
+    # Divide test transactions into 10 time segments
+    trend_data["Time Segment"] = pd.qcut(
+        trend_data["Time"],
+        q=10,
+        labels=False,
+        duplicates="drop"
+    )
+
+    trend_summary = trend_data.groupby(
+        "Time Segment",
+        observed=False
+    ).agg(
+        Actual_Fraud=("Actual", "sum"),
+        Detected_Fraud=("Predicted", "sum")
+    ).reset_index()
+
+    trend_long = trend_summary.melt(
+        id_vars="Time Segment",
+        value_vars=["Actual_Fraud", "Detected_Fraud"],
+        var_name="Fraud Type",
+        value_name="Transaction Count"
+    )
+
+    trend_long["Fraud Type"] = trend_long["Fraud Type"].map({
+        "Actual_Fraud": "Actual Fraud",
+        "Detected_Fraud": "Model Detected Fraud"
+    })
+
+    fig_line = px.line(
+        trend_long,
+        x="Time Segment",
+        y="Transaction Count",
+        color="Fraud Type",
+        markers=True,
+        color_discrete_map={
+            "Actual Fraud": "#EF4444",
+            "Model Detected Fraud": "#3B82F6"
+        },
+        title="Actual vs Model Detected Fraud Across Time Segments"
+    )
+
+    fig_line = apply_dark_chart_theme(fig_line)
+
+    st.plotly_chart(
+        fig_line,
+        use_container_width=True
+    )
+
+    # ---------------- FRAUD RISK HEATMAP ----------------
+
+    st.subheader("🔥 Fraud Risk Analysis Heatmap")
+
+    heatmap_data = pd.DataFrame({
+        "Actual Class": [
+            "Genuine" if value == 0 else "Fraud"
+            for value in actual
+        ],
+        "Risk Score": probabilities
+    })
+
+    heatmap_data["Risk Band"] = pd.cut(
+        heatmap_data["Risk Score"],
+        bins=[0, 0.2, 0.4, 0.6, 0.8, 1.000001],
+        labels=[
+            "0–20%",
+            "20–40%",
+            "40–60%",
+            "60–80%",
+            "80–100%"
+        ],
+        include_lowest=True
+    )
+
+    heatmap_counts = pd.crosstab(
+        heatmap_data["Actual Class"],
+        heatmap_data["Risk Band"]
+    ).reindex(
+        index=["Genuine", "Fraud"],
+        columns=[
+            "0–20%",
+            "20–40%",
+            "40–60%",
+            "60–80%",
+            "80–100%"
+        ],
+        fill_value=0
+    )
+
+    fig_heatmap = px.imshow(
+        heatmap_counts,
+        labels={
+            "x": "Predicted Fraud Risk Score",
+            "y": "Actual Transaction Class",
+            "color": "Transaction Count"
+        },
+        x=heatmap_counts.columns,
+        y=heatmap_counts.index,
+        text_auto=True,
+        color_continuous_scale="Blues",
+        aspect="auto",
+        title="Actual Transaction Class vs Predicted Risk Score"
+    )
+
+    fig_heatmap = apply_dark_chart_theme(fig_heatmap)
+
+    st.plotly_chart(
+        fig_heatmap,
+        use_container_width=True
+    )
+
 
     # Risk Score Distribution
 
